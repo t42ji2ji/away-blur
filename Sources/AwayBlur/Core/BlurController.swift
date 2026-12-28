@@ -141,6 +141,22 @@ final class BlurController {
         CACurrentMediaTime() - previewStarted <= grace
     }
 
+    /// Where the pointer was when the frost last had a right to stay up.
+    private var restingPointer = CGPoint.zero
+
+    /// Whether anyone has touched the machine since the frost went up, or
+    /// since a preview's grace ran out.
+    ///
+    /// Asked as "since when", never as "idle for less than a moment": the idle
+    /// clock moves in half second steps and arrives late, so with a hand on
+    /// the trackpad it mostly reads between half a second and a whole one.
+    /// The pointer is checked as well because it answers at once.
+    private var isTouched: Bool {
+        if NSEvent.mouseLocation != restingPointer { return true }
+        let since = isPreviewing ? previewStarted + grace : awaySince
+        return Presence.idleSeconds() < CACurrentMediaTime() - since
+    }
+
     /// Takes the screen now, without waiting out the idle clock. It behaves
     /// like the real thing from there: a hand on the keyboard takes it back.
     func blurNow() {
@@ -191,7 +207,6 @@ final class BlurController {
     }
 
     private func shouldShow() -> Bool {
-        let idle = Presence.idleSeconds()
         if isShowing {
             // A preview holds while the settings panel is open, and for its
             // first moment either way. Both have to agree with the rule in
@@ -199,19 +214,23 @@ final class BlurController {
             // overlay flickers.
             if isPreviewing, isTuning() || withinPreviewGrace { return true }
             // Otherwise a hand on the keyboard or mouse takes it down.
-            return idle >= 0.4
+            return !isTouched
         }
         guard hasPermission, !isLocked, CACurrentMediaTime() >= retryAfter else { return false }
         if isPreviewing { return true }
         guard preferences.isEnabled, !Presence.displayHeldAwake() else { return false }
-        return idle >= preferences.idleDelay
+        return Presence.idleSeconds() >= preferences.idleDelay
     }
 
     private func decide() {
         // A preview is not a mode you can get stuck in: touch anything and it
         // is over, the same as the real thing.
-        if isPreviewing, !isTuning(), !withinPreviewGrace, Presence.idleSeconds() < 0.4 {
-            isPreviewing = false
+        if isPreviewing {
+            if isTuning() || withinPreviewGrace {
+                restingPointer = NSEvent.mouseLocation
+            } else if isTouched {
+                isPreviewing = false
+            }
         }
         // Going away is not reversible. Whatever started the fade — a hand on
         // the keyboard, the menu, a preview ending — has already been decided,
@@ -294,6 +313,7 @@ final class BlurController {
         FileLog.write("presenting \(overlays.count) overlay(s)")
         guard !overlays.isEmpty else { return }
         awaySince = CACurrentMediaTime()
+        restingPointer = NSEvent.mouseLocation
         shakeUntil = 0
         seenWaiting = nil
         sessions = []

@@ -11,6 +11,13 @@ is the whole trick: anything playing video or running a call takes one of those
 out, which is exactly the case where idle seconds is wrong — you are sitting
 right there, watching, and the keyboard has not moved in ten minutes.
 
+**Deciding you are back.** Any input later than the moment the frost went up,
+or the pointer anywhere but where it was then. Not "idle for less than 0.4s",
+which is what it used to ask: on macOS 27 the idle clock moves in half second
+steps and arrives late, so while you type or move it mostly reads between 0.5
+and 1.0, and the frost stayed up through eleven seconds of clicking until a
+reading happened to land low.
+
 **The picture.** One ScreenCaptureKit still per display, taken at the moment you
 go, uploaded to a mipmapped texture. No live stream: the picture is frozen
 anyway, so paying 30 frames a second for it would be waste.
